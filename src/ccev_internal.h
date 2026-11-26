@@ -199,8 +199,8 @@ struct ccev_sock_s {
 
     /* ── Flags (packed, 2+ byte padding) ── */
     bool               upgraded;   /**< true if upgraded to ccev_stream_t */
-    bool               closed;     /**< true once close initiated        */
-    bool               in_closing; /**< true if in the closing list      */
+    bool               closed;     /**< true once close initiated (and
+                                    *   therefore in the closing queue)  */
 };
 
 /* ════════════════════════════════════════════════════════════════

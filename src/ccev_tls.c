@@ -336,7 +336,7 @@ static int _tls_handshake_pump(ccev_tls_t *tls) {
 
 ccev_tls_t *ccev_tls_open(ccev_sock_t *sock,
                             ccev_tls_ctx_t *ctx) {
-    if (!sock || sock->closed || sock->in_closing) return NULL;
+    if (!sock || sock->closed) return NULL;
     if (sock->mode != CCEV_SOCK_INIT) return NULL;
     if (!ctx || !ctx->ssl_ctx) return NULL;
 

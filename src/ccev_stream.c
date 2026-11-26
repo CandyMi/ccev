@@ -268,7 +268,7 @@ static void _stream_on_readable(ccev_sock_t *sock, int events) {
  * ════════════════════════════════════════════════════════════════ */
 
 ccev_stream_t *ccev_stream_open(ccev_sock_t *sock) {
-    if (!sock || sock->closed || sock->in_closing) return NULL;
+    if (!sock || sock->closed) return NULL;
 
     /* Safe cast: ccev_sock_create() allocates via the ccev_sock_any_t
      * union, ensuring enough space for ccev_stream_t.  Since

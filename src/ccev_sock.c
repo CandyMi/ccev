@@ -81,7 +81,7 @@ void ccev__sock_free(ccev_sock_t *sock) {
 }
 
 void ccev__sock_schedule_close(ccev_loop_t *loop, ccev_sock_t *sock) {
-    if (sock->closed || sock->in_closing) return;
+    if (sock->closed) return;
 
     /* Delete connect timer for CONNECT-mode sockets — prevents
      * double-callback when a connect timeout fires after an error or
@@ -106,8 +106,7 @@ void ccev__sock_schedule_close(ccev_loop_t *loop, ccev_sock_t *sock) {
         }
     }
 
-    sock->closed     = true;
-    sock->in_closing = true;
+    sock->closed = true;
 
     /* Remove from poll */
     if (sock->fd != (ccsocket_t)-1) {
@@ -129,7 +128,6 @@ void ccev__process_closing(ccev_loop_t *loop) {
         cclist_node_t *cn = cclist_pop_front(&loop->closing);
         if (!cn) continue;
         ccev_sock_t *sock = (ccev_sock_t *)((char*)cn - offsetof(ccev_sock_t, lnode));
-        sock->in_closing = false;
         if (sock->close_cb) sock->close_cb(sock->close_udata);
         ccev__sock_free(sock);
     }
