@@ -142,8 +142,8 @@ flowchart TD
 
     DS["ccev_loop_destroy(loop)"]
     DS --> DS1["ccev__process_closing()"]
-    DS1 --> DS2["close(wakefds[1])\nclose(signal_pipe[1])"]
-    DS2 --> DS3["pop all_socks →\nfire close_cb →\nccev__sock_free"]
+    DS1 --> DS2["close(signal_pipe[1])"]
+    DS2 --> DS3["schedule_close each all_socks\n→ process_closing\n(close_cb fires once per sock)"]
     DS3 --> DS4["pop timer heap →\nccev__free_fn(timer)"]
     DS4 --> DS5["free DNS cache\nentries + buckets"]
     DS5 --> DS6["free DNS pending\nentries + waiters + buckets"]

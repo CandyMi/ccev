@@ -612,6 +612,35 @@ TEST(stream_set_close_cb_fires) {
     ccsocket_close(sv[1]);
 }
 
+/* Destroying the loop must fire close_cb exactly once even when the
+ * callback re-enters ccev_stream_close() on the same stream. */
+static int destroy_stream_close_cb_count;
+static ccev_stream_t *destroy_stream_target;
+
+static void on_destroy_stream_close(void *udata) {
+    (void)udata;
+    destroy_stream_close_cb_count++;
+    ccev_stream_close(destroy_stream_target);
+}
+
+TEST(stream_close_cb_fires_once_during_destroy) {
+    ccsocket_t sv[2];
+    if (pair_create(sv) != 0) { passed++; return; }
+    ccev_loop_t *loop = ccev_loop_create(64);
+    ccev_sock_t *sock = ccev_sock_create(loop, sv[0], NULL);
+    ccev_stream_t *st = ccev_stream_open(sock);
+    ASSERT(st != NULL);
+
+    destroy_stream_close_cb_count = 0;
+    destroy_stream_target         = st;
+    ccev_stream_set_close_cb(st, on_destroy_stream_close, NULL);
+
+    ccev_loop_destroy(loop);
+    ASSERT(destroy_stream_close_cb_count == 1);
+
+    ccsocket_close(sv[1]);
+}
+
 /* ═══ Write batch — verified per-buffer callback ───── */
 
 TEST(stream_write_batch_perbuf_callback_verified) {
@@ -688,6 +717,7 @@ int main(void) {
 
     /* stream set_close_cb */
     RUN(stream_set_close_cb_fires);
+    RUN(stream_close_cb_fires_once_during_destroy);
 
     /* stream write batch — verified per-buf cb */
     RUN(stream_write_batch_perbuf_callback_verified);

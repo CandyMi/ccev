@@ -153,7 +153,9 @@ void ccev_loop_destroy(ccev_loop_t *loop);
 ```
 
 Destroy the loop: closes all sockets, timers, DNS cache, and frees
-resources. NULL-safe.
+resources. NULL-safe. Every socket still alive goes through the deferred
+close path, so its `close_cb` fires exactly once (even if the callback
+closes the socket or another one again).
 
 #### `ccev_loop_stop`
 

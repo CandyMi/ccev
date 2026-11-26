@@ -303,6 +303,70 @@ TEST(close_cb_fires_on_close) {
     ccsocket_close(sv[1]);
 }
 
+/* Destroy must deliver close_cb exactly once, even when the callback
+ * tries to close the same sock again — the sock is already logically
+ * closed and must not be queued a second time. */
+static int destroy_close_cb_count;
+static ccev_sock_t *destroy_close_target;
+
+static void on_destroy_close(void *udata) {
+    (void)udata;
+    destroy_close_cb_count++;
+    ccev_sock_close(destroy_close_target);
+}
+
+TEST(close_cb_fires_once_during_destroy) {
+    ccsocket_t sv[2];
+    if (pair_create(sv) != 0) { passed++; return; }
+    ccev_loop_t *loop = ccev_loop_create(64);
+    ccev_sock_t *sock = ccev_sock_create(loop, sv[0], NULL);
+    ASSERT(sock != NULL);
+
+    destroy_close_cb_count = 0;
+    destroy_close_target   = sock;
+    ccev_sock_set_close_cb(sock, on_destroy_close, NULL);
+
+    ccev_loop_destroy(loop);
+    ASSERT(destroy_close_cb_count == 1);
+
+    ccsocket_close(sv[1]);
+}
+
+/* A close_cb that chain-closes another live sock must not cause that
+ * target's close_cb to run twice during loop teardown. */
+static int chain_close_cb_count;
+static ccev_sock_t *chain_close_peer;
+
+static void on_chain_close_target(void *udata) {
+    (void)udata;
+    chain_close_cb_count++;
+}
+
+static void on_chain_close_source(void *udata) {
+    (void)udata;
+    ccev_sock_close(chain_close_peer);
+}
+
+TEST(close_cb_chain_close_fires_once_each) {
+    ccsocket_t a[2], b[2];
+    if (pair_create(a) != 0 || pair_create(b) != 0) { passed++; return; }
+    ccev_loop_t *loop = ccev_loop_create(64);
+    ccev_sock_t *s1 = ccev_sock_create(loop, a[0], NULL);
+    ccev_sock_t *s2 = ccev_sock_create(loop, b[0], NULL);
+    ASSERT(s1 != NULL && s2 != NULL);
+
+    chain_close_cb_count = 0;
+    chain_close_peer     = s2;
+    ccev_sock_set_close_cb(s1, on_chain_close_source, NULL);
+    ccev_sock_set_close_cb(s2, on_chain_close_target, NULL);
+
+    ccev_loop_destroy(loop);
+    ASSERT(chain_close_cb_count == 1);
+
+    ccsocket_close(a[1]);
+    ccsocket_close(b[1]);
+}
+
 /* ═══ ccev_sock_count ──────────────────────────────── */
 
 TEST(count_null_returns_zero) {
@@ -739,6 +803,8 @@ int main(void) {
     /* close callback */
     RUN(set_close_cb_null_is_safe);
     RUN(close_cb_fires_on_close);
+    RUN(close_cb_fires_once_during_destroy);
+    RUN(close_cb_chain_close_fires_once_each);
 
     /* count */
     RUN(count_null_returns_zero);

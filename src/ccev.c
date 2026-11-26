@@ -102,26 +102,30 @@ void ccev_loop_destroy(ccev_loop_t *loop) {
      * and is released inside ccev__poll_destroy. */
     if (loop->signal_pipe[1] != (ccsocket_t)-1) ccsocket_close(loop->signal_pipe[1]);
 
-    /* Free remaining socks (not in closing list).
+    /* Move every remaining sock through the deferred-close path, then
+     * drain the queue.
      *
-     * Fire close_cb first WITHOUT unlinking — close_cb may call
-     * ccev_stream_close → ccev__sock_schedule_close which moves the
-     * sock from all_socks to the closing list.  Save next before
-     * the callback so iteration is unaffected by list mutation.
-     *
-     * After all callbacks have fired, drain the closing list (which
-     * now holds socks that close_cb moved there) and then free any
-     * remaining socks still in all_socks. */
-    {
-        cclist_node_t *n = loop->all_socks.head;
-        while (n) {
-            cclist_node_t *next = n->next;
-            ccev_sock_t *sock = (ccev_sock_t *)((char*)n - offsetof(ccev_sock_t, lnode));
-            if (sock->close_cb) sock->close_cb(sock->close_udata);
-            n = next;
+     * Routing through ccev__sock_schedule_close() (instead of firing
+     * close_cb while walking all_socks) keeps a single teardown
+     * sequence: mark closed, unlink from all_socks, enqueue.  A
+     * close_cb that closes another sock therefore only enqueues it —
+     * the sock can never be visited twice by the walk, and close_cb
+     * fires exactly once per sock. */
+    while (!cclist_empty(&loop->all_socks)) {
+        cclist_node_t *n  = cclist_begin(&loop->all_socks);
+        ccev_sock_t   *sk = (ccev_sock_t *)((char*)n - offsetof(ccev_sock_t, lnode));
+        if (sk->closed) {
+            /* Defensive: a closed sock must not stay on all_socks,
+             * otherwise schedule_close() would no-op forever. */
+            cclist_remove(&loop->all_socks, n);
+            ccev__sock_free(sk);
+            continue;
         }
+        ccev__sock_schedule_close(loop, sk);
     }
     ccev__process_closing(loop);
+    /* Drain socks created by close_cb during this teardown (they were
+     * never queued, so their close_cb is not fired). */
     while (!cclist_empty(&loop->all_socks)) {
         cclist_node_t *n = cclist_pop_front(&loop->all_socks);
         if (n) {
